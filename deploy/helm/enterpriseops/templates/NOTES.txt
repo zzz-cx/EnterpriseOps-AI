@@ -1,0 +1,2 @@
+# Placeholder templates — expand when deploying to a real cluster.
+# Suggested releases: api / web / tool-runner Deployments + Services + ConfigMaps.

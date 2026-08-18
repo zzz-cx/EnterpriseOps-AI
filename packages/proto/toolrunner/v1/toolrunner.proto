@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package toolrunner.v1;
+
+option go_package = "github.com/enterpriseops-ai/tool-runner/gen/toolrunner/v1;toolrunnerv1";
+
+// ToolRunner will be exposed via gRPC in a later phase.
+// Phase 3 starts with HTTP JSON; keep this contract as the source of truth.
+
+service ToolRunner {
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  rpc Invoke(InvokeRequest) returns (InvokeResponse);
+}
+
+message ListToolsRequest {}
+
+message ToolMeta {
+  string name = 1;
+  string description = 2;
+  string risk_level = 3;
+}
+
+message ListToolsResponse {
+  repeated ToolMeta tools = 1;
+}
+
+message InvokeRequest {
+  string tool = 1;
+  string args_json = 2;
+  string approval_ticket = 3;
+  string trace_id = 4;
+}
+
+message InvokeResponse {
+  bool ok = 1;
+  string tool = 2;
+  int64 latency_ms = 3;
+  string data_json = 4;
+  string evidence_ref = 5;
+  string error = 6;
+}

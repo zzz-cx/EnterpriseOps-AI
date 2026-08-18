@@ -1,0 +1,17 @@
+replicaCount:
+  api: 1
+  web: 1
+  toolRunner: 1
+
+image:
+  api: enterpriseops/api:0.1.0
+  web: enterpriseops/web:0.1.0
+  toolRunner: enterpriseops/tool-runner:0.1.0
+
+service:
+  apiPort: 8000
+  webPort: 3000
+  toolRunnerPort: 8081
+
+env:
+  APP_ENV: production
