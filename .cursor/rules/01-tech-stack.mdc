@@ -1,0 +1,47 @@
+---
+description: 锁定技术栈与分层边界 — 禁止偏离 tech-selection
+alwaysApply: true
+---
+
+# 技术栈锁定（来自 tech-selection）
+
+实现时按此表选型。表外技术 = 禁止，除非用户明确批准并先更新选型文档。
+
+## 分层落点（禁止跨层乱放）
+
+| 职责 | 位置 | 禁止 |
+| --- | --- | --- |
+| 对话 / 管理 UI | `apps/web`（Next.js App Router） | 在 API 里渲染页面 |
+| Agent 编排 / RAG / LLM 路由 | `apps/api`（FastAPI + LangGraph） | 在 Go 里做 LLM 编排 |
+| K8s / Prom / Loki 等真实调用 | `apps/tool-runner`（Go） | **写操作走 Python 直连集群** |
+| 契约 | `packages/proto` | 私自改无版本的调用约定 |
+| 部署 | `deploy/compose`、`deploy/helm` | 首期引入无关编排器 |
+
+## 锁定组件
+
+- **前端**：Next.js 15 + TS + Ant Design + Tailwind；包管理 pnpm
+- **API**：Python 3.12 + FastAPI；编排用 LangGraph（Phase 2+）
+- **LLM**：OpenAI 兼容路由（硅基流动等）；经 `apps/api/app/llm/`，不散落直连
+- **RAG**：pgvector + PG 全文（先）；Embedding/Rerank 用 bge 系；量大再迁 Milvus/ES
+- **数据**：PostgreSQL 真相源；Redis 缓存/Streams；证据附件 MinIO
+- **执行**：独立 Go `tool-runner`；写操作须二次鉴权 +（Phase 4）审批票
+- **可观测**：OpenTelemetry；TraceID 贯通
+- **部署**：Compose 本地 + Helm 环境；CI GitHub Actions
+
+## 架构红线
+
+1. LLM **不得**直连 K8s；只通过 tool-runner。
+2. Secret / 凭证 **不得**进 Prompt 明文，**不得**进审计全文。
+3. 写操作默认拒绝；无审批票不得执行 high/critical tool。
+4. 结论须可回指证据（tool 输出或 RAG citation）。
+5. Phase 未到的能力（MCP、双人审批打磨、Milvus 等）**不要提前实现**。
+
+## 冲突处理
+
+需求与本表冲突 → **停止编码**，输出：
+
+```text
+冲突：…
+方案要求：…
+最小建议：更新需求 | 或申请变更 tech-selection（需用户确认）
+```

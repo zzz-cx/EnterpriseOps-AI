@@ -6,8 +6,10 @@
 
 | 文档 | 说明 |
 | --- | --- |
+| [AGENTS.md](./AGENTS.md) | AI Coding Agent 执行入口 |
 | [docs/structure.md](./docs/structure.md) | 仓库目录说明 |
 | [docs/architecture.md](./docs/architecture.md) | 架构笔记 |
+| [docs/ai-coding.md](./docs/ai-coding.md) | AI 开发规范摘要 |
 
 ## Monorepo 结构
 
