@@ -1,1 +1,1 @@
-"""RAG ingestion, hybrid search, citation assembly."""
+"""RAG package."""

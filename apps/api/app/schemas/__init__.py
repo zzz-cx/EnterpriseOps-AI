@@ -1,6 +1,7 @@
 """Pydantic request/response schemas."""
 
 from app.schemas.chat import (
+    CitationOut,
     CreateSessionRequest,
     CreateSessionResponse,
     PostMessageRequest,
@@ -8,6 +9,7 @@ from app.schemas.chat import (
 )
 
 __all__ = [
+    "CitationOut",
     "CreateSessionRequest",
     "CreateSessionResponse",
     "PostMessageRequest",

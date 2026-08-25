@@ -2,25 +2,6 @@
 
 FastAPI + LangGraph 编排服务。
 
-## 目录
-
-```
-app/
-  api/v1/       REST / SSE 接口
-  agents/       LangGraph 状态机与节点
-  rag/          检索增强
-  tools/        对 tool-runner 的客户端与只读辅助工具
-  memory/       长期/会话记忆
-  llm/          模型路由
-  models/       SQLAlchemy
-  schemas/      Pydantic DTO
-  services/     应用服务
-  core/         配置、安全、日志、OTel
-  db/           引擎与会话
-alembic/        迁移
-tests/
-```
-
 ## 启动
 
 ```bash
@@ -29,3 +10,27 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 健康检查：`GET /api/v1/health`
+
+## Phase 1：业务库 + 知识库
+
+依赖本地 Postgres（`deploy/compose` 中的 `pgvector/pgvector:pg16`）。
+
+```bash
+# 1) 起数据库
+docker compose -f ../../deploy/compose/docker-compose.yml up -d postgres
+
+# 2) 建表（vector 扩展 + 会话/知识表 + HNSW/GIN）
+python -m app.rag.cli init
+
+# 3) 切分 + Embedding 入库（读取仓库 data/knowledge/**/*.md）
+python -m app.rag.cli ingest
+```
+
+等价 HTTP：
+
+- `POST /api/v1/knowledge/init-schema`
+- `POST /api/v1/knowledge/ingest`
+
+检索链路：`Embedding(bge-m3)` → 向量召回 + 全文(tsvector) → RRF → `Rerank(bge-reranker-v2-m3)` → citation 注入问答。
+
+会话与消息写入表 `chat_sessions` / `chat_messages`。
