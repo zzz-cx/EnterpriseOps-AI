@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     llm_model_planner: str = "Qwen/Qwen2.5-72B-Instruct"
     llm_model_report: str = "deepseek-ai/DeepSeek-V3"
     embedding_model: str = "BAAI/bge-m3"
+    embedding_dim: int = 1024
+    rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    rag_top_k: int = 5
+    rag_recall_k: int = 20
+    knowledge_dir: str = ""  # empty → <repo>/data/knowledge
+
 
     @property
     def cors_origins(self) -> list[str]:
