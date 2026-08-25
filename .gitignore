@@ -56,7 +56,7 @@ packages/proto/gen/
 *_pb2_grpc.py
 
 # Data / local volume (keep built-in knowledge corpus tracked)
-data/
+data/*
 !data/knowledge/
 !data/knowledge/**
 .tmp/
