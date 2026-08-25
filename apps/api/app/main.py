@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from app.api.v1 import router as v1_router
 from app.core.config import get_settings
@@ -21,6 +22,20 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(v1_router, prefix="/api/v1")
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> dict[str, str]:
+        return {
+            "service": "enterpriseops-api",
+            "docs": "/docs",
+            "health": "/api/v1/health",
+            "web": "http://localhost:3000",
+        }
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Response:
+        return Response(status_code=204)
+
     return app
 
 

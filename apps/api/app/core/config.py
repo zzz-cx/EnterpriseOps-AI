@@ -1,10 +1,24 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Prefer repo-root .env, then apps/api/.env
+_ROOT = Path(__file__).resolve().parents[4]
+_API_DIR = Path(__file__).resolve().parents[2]
+_ENV_FILES = tuple(
+    str(p)
+    for p in (_ROOT / ".env", _API_DIR / ".env")
+    if p.is_file()
+) or (".env",)
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILES,
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     app_env: str = "development"
     log_level: str = "info"
@@ -19,12 +33,13 @@ class Settings(BaseSettings):
     tool_runner_addr: str = "localhost:50051"
     tool_runner_shared_token: str = "dev-tool-token"
 
-    llm_base_url: str = "https://api.openai.com/v1"
+    llm_provider: str = "siliconflow"
+    llm_base_url: str = "https://api.siliconflow.cn/v1"
     llm_api_key: str = ""
-    llm_model_intent: str = "qwen2.5-14b"
-    llm_model_planner: str = "qwen3"
-    llm_model_report: str = "deepseek-chat"
-    embedding_model: str = "bge-m3"
+    llm_model_intent: str = "Qwen/Qwen2.5-14B-Instruct"
+    llm_model_planner: str = "Qwen/Qwen2.5-72B-Instruct"
+    llm_model_report: str = "deepseek-ai/DeepSeek-V3"
+    embedding_model: str = "BAAI/bge-m3"
 
     @property
     def cors_origins(self) -> list[str]:

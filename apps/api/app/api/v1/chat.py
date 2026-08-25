@@ -1,40 +1,32 @@
-from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException
+
+from app.schemas.chat import (
+    CreateSessionRequest,
+    CreateSessionResponse,
+    PostMessageRequest,
+    PostMessageResponse,
+)
+from app.services import chat as chat_service
 
 router = APIRouter()
 
 
-class CreateSessionRequest(BaseModel):
-    title: str | None = None
-
-
-class CreateSessionResponse(BaseModel):
-    session_id: str
-
-
-class PostMessageRequest(BaseModel):
-    content: str = Field(min_length=1)
-    context: dict[str, str] | None = None
-
-
 @router.post("/sessions", response_model=CreateSessionResponse)
 async def create_session(_body: CreateSessionRequest) -> CreateSessionResponse:
-    # Phase 1: persist session in PostgreSQL
-    return CreateSessionResponse(session_id="sess_placeholder")
+    # Persistence lands in a later Phase 1 step (PostgreSQL).
+    return CreateSessionResponse(session_id=chat_service.new_session_id())
 
 
-@router.post("/sessions/{session_id}/messages")
-async def post_message(session_id: str, body: PostMessageRequest) -> dict:
-    """Skeleton endpoint. Phase 1+ will stream SSE via LangGraph."""
-    return {
-        "session_id": session_id,
-        "trace_id": "trace_placeholder",
-        "echo": body.content,
-        "status": "accepted",
-        "note": "Agent graph not wired yet — see app/agents/",
-    }
+@router.post("/sessions/{session_id}/messages", response_model=PostMessageResponse)
+async def post_message(session_id: str, body: PostMessageRequest) -> PostMessageResponse:
+    try:
+        return await chat_service.reply_message(session_id, body)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — surface provider errors cleanly
+        raise HTTPException(status_code=502, detail=f"LLM request failed: {exc}") from exc
 
 
 @router.get("/sessions/{session_id}")
 async def get_session(session_id: str) -> dict:
-    return {"session_id": session_id, "messages": []}
+    return {"session_id": session_id, "messages": [], "note": "history persistence: next step"}
