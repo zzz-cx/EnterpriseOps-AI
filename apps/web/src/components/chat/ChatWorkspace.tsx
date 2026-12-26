@@ -1,39 +1,100 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button, Drawer, Input, Select, Space, Typography, message } from "antd";
-import { createChatSession, postChatMessage } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { App, Button, Input, Typography } from "antd";
+import { apiBaseUrl, createChatSession, postChatMessageStream } from "@/lib/api";
 import {
   appendMessages,
+  bindRemoteSessionId,
   getSession,
-  updateSessionContext,
 } from "@/lib/session-store";
+import { OPS_TOOLS } from "@/lib/ops-tools";
+import { IconSend, ToolIcon } from "@/components/common/Icons";
+import MarkdownContent from "@/components/chat/MarkdownContent";
 import type { ChatMessage, ChatSession } from "@/types/chat";
+import type { CitationCard, TraceStep } from "@/components/chat/ContextRail";
 
 type Props = {
   sessionId: string;
   refreshKey: number;
   onChanged: () => void;
+  draftPrompt: string | null;
+  onDraftConsumed: () => void;
+  onTrace: (payload: {
+    traceId: string;
+    nodeTrace: TraceStep[];
+    citations: CitationCard[];
+  }) => void;
 };
 
-export default function ChatWorkspace({ sessionId, refreshKey, onChanged }: Props) {
+const PIPELINE_STEPS = ["Intent", "Planner", "RAG", "Tool-runner", "Reflection"] as const;
+
+export default function ChatWorkspace({
+  sessionId,
+  refreshKey,
+  onChanged,
+  draftPrompt,
+  onDraftConsumed,
+  onTrace,
+}: Props) {
+  const { message } = App.useApp();
   const [session, setSession] = useState<ChatSession | undefined>();
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [traceOpen, setTraceOpen] = useState(false);
-  const [lastTrace, setLastTrace] = useState<string>("");
+  const [streamingText, setStreamingText] = useState("");
+  const [liveNodes, setLiveNodes] = useState<TraceStep[]>([]);
+  const [statusLine, setStatusLine] = useState("");
+  const [activePhase, setActivePhase] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSession(getSession(sessionId));
+    if (typeof window !== "undefined") {
+      const pending = window.sessionStorage.getItem("eo_pending_prompt");
+      if (pending) {
+        window.sessionStorage.removeItem("eo_pending_prompt");
+        setInput(pending);
+      }
+    }
   }, [sessionId, refreshKey]);
+
+  useEffect(() => {
+    if (draftPrompt) {
+      setInput(draftPrompt);
+      onDraftConsumed();
+    }
+  }, [draftPrompt, onDraftConsumed]);
+
+  // Scroll ONLY the middle message container (never scroll the outer page/sidebars)
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: streamingText ? "auto" : "smooth" });
+  }, [session?.messages.length, loading, streamingText]);
+
+  useEffect(() => {
+    if (!loading) {
+      setActivePhase(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActivePhase((prev) => (prev + 1) % PIPELINE_STEPS.length);
+    }, 1100);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  function reload() {
+    setSession(getSession(sessionId));
+    onChanged();
+  }
 
   if (!session) {
     return (
-      <div style={{ padding: 48 }}>
-        <Typography.Title level={4} style={{ color: "#e7ecf1" }}>
+      <div className="eo-center" style={{ padding: 48 }}>
+        <Typography.Title level={4} style={{ color: "var(--eo-fg)" }}>
           会话不存在
         </Typography.Title>
-        <Typography.Paragraph type="secondary">请从左侧新建或选择会话。</Typography.Paragraph>
+        <Typography.Text style={{ color: "var(--eo-fg-dim)" }}>API: {apiBaseUrl()}</Typography.Text>
       </div>
     );
   }
@@ -41,8 +102,14 @@ export default function ChatWorkspace({ sessionId, refreshKey, onChanged }: Prop
   async function onSend() {
     const text = input.trim();
     if (!text || loading) return;
+    const current = getSession(sessionId);
+    if (!current) return;
+
     setLoading(true);
+    setStreamingText("");
+    setLiveNodes([]);
     setInput("");
+    setStatusLine("Intent → Plan → Tools …");
 
     const userMsg: ChatMessage = {
       id: `m_${crypto.randomUUID().slice(0, 8)}`,
@@ -51,17 +118,40 @@ export default function ChatWorkspace({ sessionId, refreshKey, onChanged }: Prop
       createdAt: new Date().toISOString(),
     };
     appendMessages(sessionId, [userMsg], text);
-    onChanged();
+    reload();
+
+    const context = {
+      cluster: current.cluster,
+      namespace: current.namespace,
+    };
 
     try {
-      // Bind local session to API session id on first remote call if still local_*
-      let apiSessionId = sessionId;
-      if (sessionId.startsWith("local_")) {
-        const created = await createChatSession(text.slice(0, 40));
-        apiSessionId = created.session_id;
+      let apiSessionId = current.remoteId;
+      if (!apiSessionId) {
+        if (sessionId.startsWith("local_")) {
+          const created = await createChatSession(text.slice(0, 40), context);
+          apiSessionId = created.session_id;
+          bindRemoteSessionId(sessionId, apiSessionId);
+        } else {
+          apiSessionId = sessionId;
+        }
       }
 
-      const data = await postChatMessage(apiSessionId, text);
+      let liveTraceId = "";
+      const data = await postChatMessageStream(apiSessionId, text, context, {
+        onMeta: (meta) => {
+          liveTraceId = meta.trace_id;
+          onTrace({ traceId: meta.trace_id, nodeTrace: [], citations: [] });
+        },
+        onNode: (step, fullTrace) => {
+          setLiveNodes(fullTrace);
+          setStatusLine(`${step.node ?? "agent"}: ${step.detail ?? ""}`);
+          onTrace({ traceId: liveTraceId, nodeTrace: fullTrace, citations: [] });
+        },
+        onToken: (delta) => {
+          setStreamingText((prev) => prev + delta);
+        },
+      });
       const assistantMsg: ChatMessage = {
         id: `m_${crypto.randomUUID().slice(0, 8)}`,
         role: "assistant",
@@ -71,111 +161,142 @@ export default function ChatWorkspace({ sessionId, refreshKey, onChanged }: Prop
         createdAt: new Date().toISOString(),
       };
       appendMessages(sessionId, [assistantMsg]);
-      setLastTrace(data.trace_id);
-      onChanged();
+      const nodeTrace = data.node_trace ?? [];
+      onTrace({
+        traceId: data.trace_id,
+        nodeTrace,
+        citations: (data.citations ?? []).map((c) => ({
+          title: c.title,
+          score: c.score,
+          snippet: c.snippet,
+        })),
+      });
+      const toolBits = nodeTrace
+        .filter((n) => n.node === "tool" || n.node === "retriever")
+        .map((n) => `${n.node}:${n.detail}`)
+        .join(" · ");
+      setStatusLine(toolBits || "done");
+      reload();
     } catch (err) {
       message.error(String(err));
-      const errMsg: ChatMessage = {
-        id: `m_${crypto.randomUUID().slice(0, 8)}`,
-        role: "assistant",
-        content: `请求失败：${String(err)}`,
-        createdAt: new Date().toISOString(),
-      };
-      appendMessages(sessionId, [errMsg]);
-      onChanged();
+      appendMessages(sessionId, [
+        {
+          id: `m_${crypto.randomUUID().slice(0, 8)}`,
+          role: "assistant",
+          content: `**请求失败**：\`${String(err)}\``,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+      setStatusLine("failed");
+      reload();
     } finally {
+      setStreamingText("");
+      setLiveNodes([]);
       setLoading(false);
     }
   }
 
+  const dotState = loading ? "running" : statusLine === "failed" ? "error" : "ready";
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 56px)", flex: 1 }}>
-      <div
-        style={{
-          padding: "10px 16px",
-          borderBottom: "1px solid rgba(255,255,255,0.08)",
-          display: "flex",
-          gap: 12,
-          alignItems: "center",
-        }}
-      >
-        <Typography.Text style={{ color: "#e7ecf1" }}>{session.title}</Typography.Text>
-        <Select
-          size="small"
-          style={{ width: 140 }}
-          value={session.cluster}
-          options={[
-            { value: "prod-1", label: "prod-1" },
-            { value: "test-1", label: "test-1" },
-          ]}
-          onChange={(cluster) => {
-            updateSessionContext(sessionId, cluster, session.namespace);
-            onChanged();
-          }}
-        />
-        <Select
-          size="small"
-          style={{ width: 160 }}
-          value={session.namespace}
-          options={[
-            { value: "default", label: "default" },
-            { value: "payments", label: "payments" },
-            { value: "demo", label: "demo" },
-          ]}
-          onChange={(namespace) => {
-            updateSessionContext(sessionId, session.cluster, namespace);
-            onChanged();
-          }}
-        />
+    <div className="eo-center">
+      <div className="eo-center-head">
+        <Typography.Text style={{ color: "var(--eo-fg)", fontWeight: 600 }} ellipsis>
+          {session.title}
+        </Typography.Text>
+        <span className="eo-pill">
+          {session.cluster} / {session.namespace}
+        </span>
         <div style={{ flex: 1 }} />
-        <Button size="small" onClick={() => setTraceOpen(true)}>
-          Trace / 进度
-        </Button>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <span className="eo-status-dot" data-state={dotState} />
+          <Typography.Text style={{ fontSize: 11, color: "var(--eo-fg-dim)" }}>
+            {statusLine || "就绪"}
+          </Typography.Text>
+        </span>
       </div>
 
-      <div style={{ flex: 1, overflow: "auto", padding: 20 }}>
+      <div ref={scrollContainerRef} className="eo-center-scroll">
         {session.messages.length === 0 ? (
-          <div style={{ maxWidth: 560, margin: "64px auto", textAlign: "center" }}>
-            <Typography.Title level={3} style={{ color: "#e7ecf1" }}>
-              开始一段运维对话
+          <div className="eo-fade-up" style={{ maxWidth: 560, margin: "48px auto", textAlign: "center" }}>
+            <Typography.Title level={3} style={{ color: "var(--eo-fg)" }}>
+              描述一个运维任务
             </Typography.Title>
-            <Typography.Paragraph type="secondary">
-              例如：为什么 payment Pod CrashLoopBackOff？会话相互独立，可随时从左侧切换。
+            <Typography.Paragraph style={{ color: "var(--eo-fg-muted)" }}>
+              例如「查询集群状态」或从左侧「运维工具」点选 List Pods / Events / Logs / Prometheus。
             </Typography.Paragraph>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+              {OPS_TOOLS.filter((t) => t.group === "k8s" || t.group === "obs")
+                .slice(0, 5)
+                .map((t) => (
+                  <button
+                    key={t.name}
+                    type="button"
+                    className="eo-chip eo-icon-chip"
+                    onClick={() => setInput(t.prompt)}
+                  >
+                    <ToolIcon name={t.name} size={13} />
+                    <span>{t.label}</span>
+                  </button>
+                ))}
+            </div>
           </div>
         ) : (
-          <Space direction="vertical" size="middle" style={{ width: "100%", maxWidth: 800, margin: "0 auto" }}>
-            {session.messages.map((m) => (
-              <div
-                key={m.id}
-                style={{
-                  alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-                  background:
-                    m.role === "user" ? "rgba(61,139,253,0.25)" : "rgba(255,255,255,0.06)",
-                  borderRadius: 12,
-                  padding: "12px 14px",
-                  whiteSpace: "pre-wrap",
-                  color: "#e7ecf1",
-                  lineHeight: 1.6,
-                }}
-              >
-                <Typography.Text type="secondary" style={{ fontSize: 11, display: "block", marginBottom: 4 }}>
-                  {m.role === "user" ? "你" : "助手"}
-                  {m.traceId ? ` · ${m.traceId}` : ""}
-                </Typography.Text>
-                {m.content}
-              </div>
-            ))}
-          </Space>
+          session.messages.map((m) => <MessageBubble key={m.id} message={m} />)
         )}
+        {loading ? (
+          <div className="eo-msg-assistant">
+            <div className="eo-msg-meta">
+              <span className="eo-status-dot" data-state="running" />
+              <span>{streamingText ? "助手（流式生成中）" : "Agent 编排中"}</span>
+            </div>
+            {streamingText ? (
+              <MarkdownContent content={streamingText} streaming />
+            ) : (
+              <>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+                  {(liveNodes.length > 0
+                    ? liveNodes.map((n) => `${n.node}`)
+                    : [...PIPELINE_STEPS]
+                  ).map((step, idx, arr) => (
+                    <span
+                      key={`${step}-${idx}`}
+                      className="eo-pipeline-pill"
+                      data-active={
+                        liveNodes.length > 0
+                          ? idx === arr.length - 1
+                            ? "true"
+                            : "false"
+                          : idx === activePhase
+                            ? "true"
+                            : "false"
+                      }
+                    >
+                      {step}
+                    </span>
+                  ))}
+                </div>
+                <div className="eo-shimmer-bar" />
+                <div className="eo-tool-card">
+                  <div className="eo-tool-card-head">
+                    <span>running</span>
+                    <span style={{ marginLeft: "auto" }}>SSE live</span>
+                  </div>
+                  <div className="eo-tool-card-body">{statusLine || "waiting observations…"}</div>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
       </div>
 
-      <div style={{ padding: 16, borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-        <div style={{ maxWidth: 800, margin: "0 auto" }}>
+      <div className="eo-center-composer-wrap">
+        <div className="eo-composer" style={{ maxWidth: 880, margin: "0 auto" }}>
           <Input.TextArea
-            rows={3}
             value={input}
-            placeholder="输入运维问题，Enter 发送（Shift+Enter 换行）"
+            autoSize={{ minRows: 2, maxRows: 6 }}
+            variant="borderless"
+            placeholder="描述任务或提问…（Enter 发送，Shift+Enter 换行）"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -183,28 +304,55 @@ export default function ChatWorkspace({ sessionId, refreshKey, onChanged }: Prop
                 void onSend();
               }
             }}
+            style={{ color: "var(--eo-fg)", background: "transparent", resize: "none" }}
           />
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-            <Button type="primary" loading={loading} onClick={() => void onSend()}>
-              发送
+          <div className="eo-composer-toolbar">
+            <span className="eo-chip" style={{ cursor: "default" }}>
+              Auto · LangGraph
+            </span>
+            <span className="eo-chip" style={{ cursor: "default" }}>
+              {session.namespace}
+            </span>
+            <span style={{ flex: 1 }} />
+            <Typography.Text style={{ fontSize: 11, color: "var(--eo-fg-dim)" }}>
+              {apiBaseUrl()}
+            </Typography.Text>
+            <Button
+              type="primary"
+              loading={loading}
+              disabled={!input.trim() && !loading}
+              icon={!loading ? <IconSend size={14} /> : undefined}
+              onClick={() => void onSend()}
+            >
+              <span className="eo-nav-label">发送</span>
             </Button>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      <Drawer
-        title="本轮 Trace / 工具进度"
-        open={traceOpen}
-        onClose={() => setTraceOpen(false)}
-        width={360}
-      >
-        <Typography.Paragraph>
-          最近 TraceID：<code>{lastTrace || "尚无（发送消息后生成）"}</code>
-        </Typography.Paragraph>
-        <Typography.Paragraph type="secondary">
-          Phase 2 将在此展示 Intent → Plan → Tool → Summary 节点状态。当前为占位抽屉。
-        </Typography.Paragraph>
-      </Drawer>
+function MessageBubble({ message }: { message: ChatMessage }) {
+  const isUser = message.role === "user";
+  return (
+    <div className={isUser ? "eo-msg-user" : "eo-msg-assistant"}>
+      <div className="eo-msg-meta">
+        <span className="eo-role-badge" data-role={isUser ? "user" : "assistant"}>
+          {isUser ? "你" : "EnterpriseOps"}
+        </span>
+        {message.model ? <span className="eo-meta-chip">{message.model}</span> : null}
+        {message.traceId ? (
+          <span className="eo-meta-trace" title={message.traceId}>
+            {message.traceId.slice(0, 18)}…
+          </span>
+        ) : null}
+      </div>
+      {isUser ? (
+        <div className="eo-user-text">{message.content}</div>
+      ) : (
+        <MarkdownContent content={message.content} />
+      )}
     </div>
   );
 }

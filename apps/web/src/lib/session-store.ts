@@ -63,6 +63,16 @@ export function appendMessages(id: string, messages: ChatMessage[], titleIfEmpty
   });
 }
 
+export function bindRemoteSessionId(localId: string, remoteId: string): void {
+  const s = getSession(localId);
+  if (!s) return;
+  upsertSession({
+    ...s,
+    remoteId,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export function updateSessionContext(id: string, cluster: string, namespace: string): void {
   const s = getSession(id);
   if (!s) return;
@@ -87,16 +97,16 @@ export function createLocalSession(partial?: Partial<ChatSession>): ChatSession 
 
 export function getSettings(): UserSettings {
   if (!canUseStorage()) {
-    return { defaultCluster: "prod-1", defaultNamespace: "default", language: "zh-CN" };
+    return { defaultCluster: "vm-131", defaultNamespace: "kube-system", language: "zh-CN" };
   }
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) {
-      return { defaultCluster: "prod-1", defaultNamespace: "default", language: "zh-CN" };
+      return { defaultCluster: "vm-131", defaultNamespace: "kube-system", language: "zh-CN" };
     }
     return { ...JSON.parse(raw) } as UserSettings;
   } catch {
-    return { defaultCluster: "prod-1", defaultNamespace: "default", language: "zh-CN" };
+    return { defaultCluster: "vm-131", defaultNamespace: "kube-system", language: "zh-CN" };
   }
 }
 

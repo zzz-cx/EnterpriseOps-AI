@@ -11,6 +11,8 @@ export type ChatMessage = {
 
 export type ChatSession = {
   id: string;
+  /** Backend session id once created; local_* id stays in the URL. */
+  remoteId?: string;
   title: string;
   cluster: string;
   namespace: string;

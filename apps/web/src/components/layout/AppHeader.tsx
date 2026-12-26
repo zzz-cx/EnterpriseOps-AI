@@ -2,62 +2,52 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Badge, Button, Layout, Space, Tag, Typography } from "antd";
-
-const { Header } = Layout;
+import { Space, Tooltip, Typography } from "antd";
+import { IconChat, IconGrid, IconSettings, IconShieldCheck } from "@/components/common/Icons";
 
 const NAV = [
-  { href: "/chat", label: "对话" },
-  { href: "/approvals", label: "审批", badge: 0 },
-  { href: "/admin", label: "管理" },
-  { href: "/settings", label: "设置" },
+  { href: "/chat", label: "对话", Icon: IconChat },
+  { href: "/approvals", label: "审批", Icon: IconShieldCheck },
+  { href: "/admin", label: "管理", Icon: IconGrid },
+  { href: "/settings", label: "设置", Icon: IconSettings },
 ] as const;
 
 export default function AppHeader() {
   const pathname = usePathname();
 
   return (
-    <Header
-      style={{
-        background: "rgba(15,20,25,0.92)",
-        borderBottom: "1px solid rgba(255,255,255,0.08)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        padding: "0 20px",
-        height: 56,
-        lineHeight: "56px",
-        position: "sticky",
-        top: 0,
-        zIndex: 20,
-      }}
-    >
-      <Space size="middle">
-        <Link href="/" style={{ textDecoration: "none" }}>
-          <Typography.Text strong style={{ color: "#e7ecf1", fontSize: 16 }}>
-            EnterpriseOps AI
-          </Typography.Text>
+    <header className="eo-header">
+      <Space size={12}>
+        <Link href="/chat" className="eo-brand">
+          <span className="eo-brand-mark" />
+          <span className="eo-nav-label">EnterpriseOps AI</span>
         </Link>
-        <Tag color="blue">dev</Tag>
+        <span className="eo-pill eo-nav-label">dev</span>
       </Space>
-      <Space>
-        {NAV.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const btn = (
-            <Button type={active ? "primary" : "text"} key={item.href}>
-              {item.label}
-            </Button>
-          );
+      <Space size={4}>
+        {NAV.map(({ href, label, Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
-            <Link href={item.href} key={item.href}>
-              {"badge" in item ? <Badge count={item.badge} size="small">{btn}</Badge> : btn}
-            </Link>
+            <Tooltip key={href} title={label} placement="bottom">
+              <Link
+                href={href}
+                className="eo-nav-link"
+                data-active={active ? "true" : "false"}
+                aria-label={label}
+              >
+                <Icon size={15} />
+                <span className="eo-nav-label">{label}</span>
+              </Link>
+            </Tooltip>
           );
         })}
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        <Typography.Text
+          className="eo-nav-label"
+          style={{ color: "var(--eo-fg-dim)", fontSize: 12, marginLeft: 8 }}
+        >
           demo@local
         </Typography.Text>
       </Space>
-    </Header>
+    </header>
   );
 }

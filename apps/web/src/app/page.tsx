@@ -8,16 +8,16 @@ export default function HomePage() {
   return (
     <AppShell>
       <div style={{ padding: "72px 24px", maxWidth: 720, margin: "0 auto" }}>
-        <Typography.Title style={{ color: "#e7ecf1", marginBottom: 8 }}>
+        <Typography.Title style={{ color: "var(--eo-fg)", marginBottom: 8 }}>
           EnterpriseOps AI
         </Typography.Title>
-        <Typography.Paragraph style={{ color: "rgba(231,236,241,0.75)", fontSize: 16 }}>
-          面向云原生运维的自然语言 Agent：证据可追溯，变更可审批。
+        <Typography.Paragraph style={{ color: "var(--eo-fg-muted)", fontSize: 16 }}>
+          Claude Code 风格工作台：左侧会话与运维工具，中间 Agent 对话，右侧 Trace / Context。
         </Typography.Paragraph>
         <Space size="middle" style={{ marginTop: 24 }}>
           <Link href="/chat">
             <Button type="primary" size="large">
-              进入对话中心
+              进入工作台
             </Button>
           </Link>
           <Link href="/approvals">
