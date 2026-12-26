@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-crashloop
+  namespace: ops-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-crashloop
+  template:
+    metadata:
+      labels:
+        app: payment-crashloop
+    spec:
+      containers:
+        - name: worker
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "INFO connecting to postgres://payment:SuperSecretDemo123@pg.ops-lab:5432/pay"
+              echo "ERROR dial tcp pg.ops-lab:5432: connect: connection refused (api_key=sk-demo1234567890abcdef)"
+              exit 1
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "64Mi"
+              cpu: "100m"

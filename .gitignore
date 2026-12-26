@@ -13,6 +13,7 @@ Thumbs.db
 *.pem
 *.key
 kubeconfig*
+secrets/
 !.env.example
 
 # Private product docs (kept local, not pushed)

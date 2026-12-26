@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-imagepull
+  namespace: ops-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-imagepull
+  template:
+    metadata:
+      labels:
+        app: billing-imagepull
+    spec:
+      containers:
+        - name: app
+          image: registry.invalid.local/enterpriseops/billing:v999.999-nonexistent
+          imagePullPolicy: Always

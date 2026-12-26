@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout-oom
+  namespace: ops-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout-oom
+  template:
+    metadata:
+      labels:
+        app: checkout-oom
+    spec:
+      containers:
+        - name: mem-hog
+          image: busybox:1.36
+          command: ["sh", "-c", "echo 'ERROR starting memory allocation'; dd if=/dev/zero of=/dev/shm/fill bs=1M count=64; sleep 300"]
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "20m"
+            limits:
+              memory: "32Mi"
+              cpu: "100m"
