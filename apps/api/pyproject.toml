@@ -17,6 +17,8 @@ dependencies = [
   "python-multipart>=0.0.17",
   "openai>=1.55.0",
   "pgvector>=0.3.6",
+  "langgraph>=0.2.0",
+  "langchain-core>=0.3.0",
 ]
 
 [project.optional-dependencies]
@@ -27,8 +29,7 @@ dev = [
   "mypy>=1.13.0",
 ]
 agent = [
-  "langgraph>=0.2.0",
-  "langchain-core>=0.3.0",
+  "langgraph-checkpoint-postgres>=2.0.0",
 ]
 
 [build-system]

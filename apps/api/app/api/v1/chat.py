@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -45,6 +46,23 @@ async def post_message(
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         raise HTTPException(status_code=502, detail=f"LLM/RAG request failed: {exc}") from exc
+
+
+@router.post("/sessions/{session_id}/messages/stream")
+async def post_message_stream(
+    session_id: str,
+    body: PostMessageRequest,
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    return StreamingResponse(
+        chat_service.stream_reply_message(db, session_id, body),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/sessions/{session_id}")

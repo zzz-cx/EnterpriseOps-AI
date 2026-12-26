@@ -1,5 +1,7 @@
 """Chat API schemas."""
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -35,4 +37,7 @@ class PostMessageResponse(BaseModel):
     content: str
     model: str
     status: str = "ok"
+    approval_id: str | None = None
+    approval: dict[str, Any] | None = None
     citations: list[CitationOut] = Field(default_factory=list)
+    node_trace: list[dict] = Field(default_factory=list)

@@ -29,6 +29,7 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_schema() -> None:
     """Create extensions + tables. Safe to call repeatedly (IF NOT EXISTS)."""
+    from app.models import approval as _approval  # noqa: F401
     from app.models import chat as _chat  # noqa: F401
     from app.models import knowledge as _knowledge  # noqa: F401
 

@@ -34,3 +34,15 @@ python -m app.rag.cli ingest
 检索链路：`Embedding(bge-m3)` → 向量召回 + 全文(tsvector) → RRF → `Rerank(bge-reranker-v2-m3)` → citation 注入问答。
 
 会话与消息写入表 `chat_sessions` / `chat_messages`。
+
+## Phase 2：LangGraph 编排
+
+对话请求走：
+
+`Intent → Planner → Retriever(RAG) → Tool(stub) → Reflection → Approval → Execution → Reporter`
+
+- 真实 K8s Tool：Phase 3（`tool-runner`）
+- 审批挂起 resume：Phase 4
+- 当前 Checkpoint：进程内 `MemorySaver`（可演进到 Postgres checkpointer）
+
+响应额外字段：`node_trace`（节点时间线）。
