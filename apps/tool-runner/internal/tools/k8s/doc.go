@@ -1,4 +1,4 @@
 package k8s
 
-// Package k8s will host client-go based read/write tools in Phase 3–4.
-// All mutating calls must require an approval ticket validated by internal/auth.
+// Package k8s hosts client-go based read tools (Phase 3).
+// Mutating calls must require an approval ticket (Phase 4).
